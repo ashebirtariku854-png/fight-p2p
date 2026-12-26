@@ -248,53 +248,6 @@
             animation: pulse 1.5s infinite;
         }
 
-        .organizations-section { margin-bottom: 20px; }
-        .org-scroll-container {
-            display: flex;
-            gap: 15px;
-            overflow-x: auto;
-            padding-bottom: 10px;
-            scrollbar-width: thin;
-            scrollbar-color: #ffd700 rgba(255, 255, 255, 0.1);
-        }
-        .org-scroll-container::-webkit-scrollbar { height: 6px; }
-        .org-scroll-container::-webkit-scrollbar-thumb { background: #ffd700; border-radius: 3px; }
-        .org-card {
-            flex: 0 0 auto;
-            width: 110px;
-            padding: 15px 10px;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 16px;
-            text-align: center;
-            cursor: pointer;
-            transition: all 0.3s ease;
-        }
-        .org-card:hover, .org-card.active {
-            background: rgba(255, 215, 0, 0.1);
-            border-color: #ffd700;
-            transform: translateY(-3px);
-            box-shadow: 0 4px 12px rgba(255, 215, 0, 0.15);
-        }
-        .org-logo {
-            width: 50px;
-            height: 50px;
-            object-fit: contain;
-            margin-bottom: 8px;
-            border-radius: 50%;
-            background: rgba(0,0,0,0.3);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-        .org-name {
-            font-size: 0.8em;
-            font-weight: 600;
-            color: #e0e0e0;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .org-card.active .org-name { color: #ffd700; }
-
         .fights-section { margin-bottom: 30px; }
 
         .fight-card {
@@ -306,6 +259,23 @@
         .status-upcoming { color: #4ecca3; font-weight: 700; font-size: 0.8em; }
         .status-live { color: #e94560; font-weight: 800; animation: pulse 1.5s infinite; font-size: 0.8em; }
         .status-finished { color: #888; font-weight: 700; font-size: 0.8em; }
+        
+        /* 🆕 Organization label on fight card */
+        .fight-org-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: rgba(255, 215, 0, 0.1);
+            border: 1px solid rgba(255, 215, 0, 0.2);
+            color: #ffd700;
+            font-size: 0.7em;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-left: 8px;
+        }
 
         .matchup-container {
             display: flex !important;
@@ -575,10 +545,6 @@
     <div id="hero-zone" class="hero-zone"></div>
 
     <div class="container">
-        <div id="organizations-container" class="organizations-section">
-            <div id="org-scroll-container" class="org-scroll-container"></div>
-        </div>
-
         <div id="upcoming-section" class="fights-section">
             <div id="upcoming-fights-container"></div>
         </div>
@@ -624,10 +590,10 @@
         const token = localStorage.getItem('token');
         const username = localStorage.getItem('username');
         const isVerified = localStorage.getItem('isVerified') === 'true';
-        let selectedOrgId = null;
         let countdownInterval = null;
         let lastScrollY = 0;
         let ticking = false;
+        let allOrganizations = []; // Store orgs for name lookup
 
         // 🔒 SECURITY FIRST: Prevent XSS by escaping HTML characters
         function escapeHTML(str) {
@@ -670,17 +636,13 @@
                     window.requestAnimationFrame(() => {
                         const currentScrollY = window.scrollY;
                         
-                        // Only apply after scrolling past 100px (avoid initial load flicker)
                         if (currentScrollY > 100) {
                             if (currentScrollY > lastScrollY) {
-                                // Scrolling DOWN → hide hero zone
                                 heroZone.classList.add('hidden');
                             } else {
-                                // Scrolling UP → show hero zone
                                 heroZone.classList.remove('hidden');
                             }
                         } else {
-                            // At top → always show
                             heroZone.classList.remove('hidden');
                         }
                         
@@ -692,45 +654,24 @@
             }, { passive: true });
         }
 
+        // 🆕 Load organizations for name lookup (not for display)
         async function loadOrganizations() {
             try {
                 const response = await fetch('/api/organizations');
                 const result = await response.json();
-                if (result.success && result.data.length > 0) {
-                    renderOrganizations(result.data);
-                } else {
-                    document.getElementById('organizations-container').style.display = 'none';
+                if (result.success) {
+                    allOrganizations = result.data;
                 }
             } catch (error) {
                 console.error('Error loading organizations:', error);
-                document.getElementById('organizations-container').style.display = 'none';
             }
         }
 
-        function renderOrganizations(orgs) {
-            const container = document.getElementById('org-scroll-container');
-            container.innerHTML = '';
-            const allCard = document.createElement('div');
-            allCard.className = `org-card ${selectedOrgId === null ? 'active' : ''}`;
-            allCard.innerHTML = `<div style="font-size: 2em; margin-bottom: 8px;">🔥</div><div class="org-name">All Fights</div>`;
-            allCard.onclick = (e) => selectOrganization(null, e.currentTarget);
-            container.appendChild(allCard);
-
-            orgs.forEach(org => {
-                const card = document.createElement('div');
-                card.className = `org-card ${selectedOrgId === org._id ? 'active' : ''}`;
-                const logoHtml = org.logoUrl ? `<img src="${escapeHTML(org.logoUrl)}" class="org-logo" alt="${escapeHTML(org.name)}">` : `<div style="font-size: 2em; margin-bottom: 8px;">🏢</div>`;
-                card.innerHTML = `${logoHtml}<div class="org-name">${escapeHTML(org.name)}</div>`;
-                card.onclick = (e) => selectOrganization(org._id, e.currentTarget);
-                container.appendChild(card);
-            });
-        }
-
-        function selectOrganization(orgId, element) {
-            selectedOrgId = orgId;
-            document.querySelectorAll('.org-card').forEach(c => c.classList.remove('active'));
-            if (element) element.classList.add('active');
-            loadFights();
+        // 🆕 Get organization name by ID
+        function getOrgName(orgId) {
+            if (!orgId) return null;
+            const org = allOrganizations.find(o => o._id === orgId);
+            return org ? org.name : null;
         }
 
         // 🆕 Hero Zone: Ad ካለ → Random Ad, Ad ከሌለ → Featured Fight + Countdown
@@ -762,7 +703,6 @@
                     }
                     heroZone.classList.add('visible');
                 } else {
-                    // Ad ከሌለ → Hero Zone ሙሉ በሙሉ ይወገዳል (ባዶ ቦታ አይኖርም)
                     heroZone.classList.remove('visible');
                     heroZone.style.display = 'none';
                 }
@@ -784,13 +724,6 @@
                 if (!response.ok) throw new Error(`Server returned ${response.status}`);
                 let fights = await response.json();
                 
-                if (selectedOrgId) {
-                    fights = fights.filter(f => {
-                        const fightOrgId = typeof f.organization === 'object' ? f.organization._id : f.organization;
-                        return fightOrgId === selectedOrgId;
-                    });
-                }
-
                 const upcomingFights = fights.filter(f => f.status === 'upcoming' || f.status === 'live');
                 const finishedFights = fights.filter(f => {
                     if (f.status === 'finished') {
@@ -862,12 +795,19 @@
                 if (hoursSinceFinish > 24) commentsClosed = true;
             }
 
+            // 🆕 Get organization name for label
+            const orgName = getOrgName(fight.organization);
+            const orgLabelHtml = orgName ? `<span class="fight-org-label">🏢 ${escapeHTML(orgName)}</span>` : '';
+
             const clickAction = fight.status !== 'finished' ? `onclick="openPrediction('${fight._id}', 'red', '${escapeHTML(fight.fighter1.name)}')"` : '';
             const clickAction2 = fight.status !== 'finished' ? `onclick="openPrediction('${fight._id}', 'blue', '${escapeHTML(fight.fighter2.name)}')"` : '';
 
             card.innerHTML = `
                 <div class="fight-header">
-                    <span class="${statusClass}">${statusText}</span>
+                    <div>
+                        <span class="${statusClass}">${statusText}</span>
+                        ${orgLabelHtml}
+                    </div>
                     <span class="fight-date">${new Date(fight.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                 </div>
                 <div class="matchup-container">
@@ -1104,9 +1044,9 @@
         document.addEventListener('DOMContentLoaded', () => {
             initializeTopBar();
             loadHeroZone();
-            loadOrganizations();
+            loadOrganizations(); // Load orgs for name lookup
             loadFights();
-            initSmartSticky(); // 🆕 Smart-sticky scroll behavior
+            initSmartSticky();
         });
     </script>
 
